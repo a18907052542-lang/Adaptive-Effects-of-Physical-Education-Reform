@@ -1,0 +1,165 @@
+TITLE: Multi-level AMOS Chain Mediation Model for PE Reform Effects
+       Adaptive Effects of Physical Education Reform on Social Adaptability
+
+DATA: FILE IS PE_Reform_Data.csv;
+
+VARIABLE:
+  NAMES ARE 
+    Student_ID Class_ID School_ID Gender Age BMI SES
+    PE_Reform Cog_Appraisal Emo_Regulation Beh_Strategy Soc_Adapt
+    Class_Climate Class_Cohesion Facility_Score Sports_Culture
+    T2_Complete T3_Complete;
+  
+  USEVARIABLES ARE 
+    PE_Reform Cog_Appraisal Emo_Regulation Beh_Strategy Soc_Adapt
+    Gender Age SES Class_Climate Class_Cohesion Sports_Culture;
+  
+  MISSING ARE ALL (-999);
+  
+  CLUSTER = Class_ID;
+  
+  WITHIN = Gender Age SES;
+  BETWEEN = Class_Climate Class_Cohesion Sports_Culture;
+
+DEFINE:
+  CENTER Gender Age SES (GRANDMEAN);
+  CENTER Class_Climate Class_Cohesion Sports_Culture (GRANDMEAN);
+
+ANALYSIS:
+  TYPE = TWOLEVEL RANDOM;
+  ESTIMATOR = MLR;
+  BOOTSTRAP = 5000;
+  PROCESSORS = 4;
+
+MODEL:
+  %WITHIN%
+  ! Individual-level paths
+  ! X -> M1
+  Cog_Appraisal ON PE_Reform (a1);
+  
+  ! M1 -> M2
+  Emo_Regulation ON Cog_Appraisal (d21);
+  Emo_Regulation ON PE_Reform (a2);
+  
+  ! M2 -> M3
+  Beh_Strategy ON Emo_Regulation (d32);
+  Beh_Strategy ON Cog_Appraisal (d31);
+  Beh_Strategy ON PE_Reform (a3);
+  
+  ! M -> Y paths
+  Soc_Adapt ON Beh_Strategy (b3);
+  Soc_Adapt ON Emo_Regulation (b2);
+  Soc_Adapt ON Cog_Appraisal (b1);
+  Soc_Adapt ON PE_Reform (cp);
+  
+  ! Control variables
+  Soc_Adapt ON Gender Age SES;
+  Cog_Appraisal ON Gender Age SES;
+  Emo_Regulation ON Gender Age SES;
+  Beh_Strategy ON Gender Age SES;
+  
+  ! Residual variances
+  PE_Reform;
+  Cog_Appraisal;
+  Emo_Regulation;
+  Beh_Strategy;
+  Soc_Adapt;
+  
+  %BETWEEN%
+  ! Class-level effects
+  Soc_Adapt ON Class_Climate Class_Cohesion;
+  Cog_Appraisal ON Class_Climate;
+  Emo_Regulation ON Class_Cohesion;
+  Beh_Strategy ON Class_Climate;
+  
+  ! Cross-level moderation (random slopes)
+  s_d21 | Emo_Regulation ON Cog_Appraisal;
+  s_b3 | Soc_Adapt ON Beh_Strategy;
+  
+  s_d21 ON Class_Cohesion;
+  s_b3 ON Sports_Culture;
+  
+  ! Between-level variances
+  PE_Reform;
+  Cog_Appraisal;
+  Emo_Regulation;
+  Beh_Strategy;
+  Soc_Adapt;
+
+MODEL CONSTRAINT:
+  ! Define indirect effects
+  NEW(ind1 ind2 ind3 ind4 ind5 ind6 ind7 total_ind total direct);
+  
+  ! X -> M1 -> Y
+  ind1 = a1*b1;
+  
+  ! X -> M1 -> M2 -> Y
+  ind2 = a1*d21*b2;
+  
+  ! X -> M1 -> M3 -> Y
+  ind3 = a1*d31*b3;
+  
+  ! X -> M1 -> M2 -> M3 -> Y (Complete chain)
+  ind4 = a1*d21*d32*b3;
+  
+  ! X -> M2 -> Y
+  ind5 = a2*b2;
+  
+  ! X -> M2 -> M3 -> Y
+  ind6 = a2*d32*b3;
+  
+  ! X -> M3 -> Y
+  ind7 = a3*b3;
+  
+  ! Total indirect effect
+  total_ind = ind1 + ind2 + ind3 + ind4 + ind5 + ind6 + ind7;
+  
+  ! Direct effect
+  direct = cp;
+  
+  ! Total effect
+  total = total_ind + direct;
+
+OUTPUT:
+  SAMPSTAT STDYX CINTERVAL(BCBOOTSTRAP);
+  TECH1 TECH3 TECH4 TECH8;
+  MODINDICES(3.84);
+
+SAVEDATA:
+  FILE IS model_results.dat;
+  SAVE = FSCORES;
+
+!================================================================================
+! Expected Results (Based on Article):
+!================================================================================
+! Model Fit:
+!   χ²(948) = 1698.23, χ²/df = 1.79
+!   CFI = 0.961, TLI = 0.957
+!   RMSEA = 0.041 [90% CI: 0.038-0.044]
+!   SRMR_within = 0.039, SRMR_between = 0.048
+!
+! Path Coefficients (Standardized):
+!   a1 (PE_Reform -> Cog_Appraisal) = 0.48***
+!   d21 (Cog_Appraisal -> Emo_Regulation) = 0.42***
+!   d31 (Cog_Appraisal -> Beh_Strategy) = 0.18***
+!   d32 (Emo_Regulation -> Beh_Strategy) = 0.36***
+!   b1 (Cog_Appraisal -> Soc_Adapt) = 0.15***
+!   b2 (Emo_Regulation -> Soc_Adapt) = 0.19***
+!   b3 (Beh_Strategy -> Soc_Adapt) = 0.32***
+!   cp (PE_Reform -> Soc_Adapt, direct) = 0.14***
+!
+! Indirect Effects:
+!   Complete Chain (ind4) = 0.091, 95% CI [0.065, 0.120]
+!   Total Indirect = 0.38, 95% CI [0.318, 0.444]
+!   Proportion Mediated = 73.1%
+!
+! Cross-level Moderation:
+!   Class Cohesion x (Cog -> Emo): γ = 0.12**
+!   Sports Culture x (Beh -> Adapt): γ = 0.15***
+!
+! R² Values:
+!   Cog_Appraisal: R² = 0.23
+!   Emo_Regulation: R² = 0.31
+!   Beh_Strategy: R² = 0.38
+!   Soc_Adapt: R² = 0.486
+!================================================================================
